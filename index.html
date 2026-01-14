@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Compute & CPU Simulator</title>
+    <style>
+        body {
+            font-family: system-ui;
+            background: #0f1220;
+            color: #eaeaf0;
+            padding: 20px;
+        }
+
+        .panel {
+            background: #181c3a;
+            padding: 16px;
+            border-radius: 10px;
+            margin-bottom: 16px;
+        }
+
+        label {
+            display: block;
+            margin-top: 10px;
+        }
+
+        input[type=range] {
+            width: 100%;
+        }
+
+        .metric {
+            font-family: monospace;
+            white-space: pre-line;
+        }
+    </style>
+</head>
+
+<body>
+    <h2>Browser Compute & CPU Simulator</h2>
+
+    <div class="panel">
+        <label>Intensity
+            <input id="intensity" type="range" min="0.1" max="1" step="0.1" value="0.5">
+        </label>
+        <label>Fan-out
+            <input id="fanout" type="range" min="1" max="8" step="1" value="4">
+        </label>
+        <label>Depth
+            <input id="depth" type="range" min="1" max="6" step="1" value="3">
+        </label>
+        <label>Burst (ms)
+            <input id="burst" type="range" min="50" max="1000" step="50" value="250">
+        </label>
+    </div>
+
+    <div class="panel">
+        <div class="metric" id="stats"></div>
+    </div>
+
+    <script>
+        let pulses = 0;
+        let totalOps = 0;
+        let lastTime = performance.now();
+        let cpuWindow = [];
+
+        function hashWork(rounds) {
+            let x = 0xdeadbeef;
+            for (let i = 0; i < rounds; i++) {
+                x = ((x << 5) - x) ^ (x >>> 13);
+            }
+            return x;
+        }
+
+        function runLayer(depth, fanout, work) {
+            if (depth === 0) {
+                hashWork(work);
+                totalOps++;
+                return;
+            }
+            for (let i = 0; i < fanout; i++) {
+                runLayer(depth - 1, fanout, work);
+            }
+        }
+
+        function pulse() {
+            const intensity = Number(document.getElementById('intensity').value);
+            const fanout = Number(document.getElementById('fanout').value);
+            const depth = Number(document.getElementById('depth').value);
+            const burst = Number(document.getElementById('burst').value);
+
+            pulses++;
+            const work = Math.floor(5000 * intensity);
+
+            const t0 = performance.now();
+            runLayer(depth, fanout, work);
+            const t1 = performance.now();
+            const delta = t1 - t0;
+
+            const opsPerSec = Math.round(totalOps / ((t1 - lastTime) / 1000 || 1));
+            lastTime = t1;
+
+            // Approx CPU % over last pulse (rough estimate)
+            const cpu = Math.min(100, (delta / burst) * 100);
+            cpuWindow.push(cpu);
+            if (cpuWindow.length > 6) cpuWindow.shift();
+            const avgCpu = Math.round(cpuWindow.reduce((a, b) => a + b, 0) / cpuWindow.length);
+
+            document.getElementById('stats').textContent =
+                `Pulse: ${pulses}
+Total Ops: ${totalOps.toLocaleString()}
+Ops/sec (avg): ${opsPerSec.toLocaleString()}
+Last pulse duration: ${delta.toFixed(1)} ms
+Estimated CPU load: ${cpu.toFixed(1)}% (avg: ${avgCpu}%)
+Fan-out: ${fanout} | Depth: ${depth} | Intensity: ${intensity}`;
+
+            setTimeout(pulse, burst);
+        }
+
+        pulse();
+    </script>
+</body>
+
+</html>
